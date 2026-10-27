@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { canAccess, type Role } from "@/lib/roles";
 import LogoutButton from "@/components/LogoutButton";
 
 export default async function Header() {
@@ -11,6 +12,15 @@ export default async function Header() {
     { name: "Home", path: "/" },
     { name: "Blog", path: "/blog" },
   ];
+
+  // Private sections, shown to the roles that can open them
+  const privateSections: { name: string; path: string; role: Role }[] = [
+    { name: "Training", path: "/training", role: "admin" },
+    { name: "Meals", path: "/meals", role: "member" },
+    { name: "Budget", path: "/budget", role: "admin" },
+    { name: "Admin", path: "/admin", role: "admin" },
+  ];
+  const privateItems = privateSections.filter((item) => canAccess(session?.user?.role, item.role));
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-white/10 backdrop-blur-md bg-black/30">
@@ -48,28 +58,15 @@ export default async function Header() {
             </Link>
           ))}
 
-          {session && (
-            <>
-              <Link
-                href="/training"
-                className="relative hover:text-white transition-colors"
-              >
-                Training
-              </Link>
-              <Link
-                href="/meals"
-                className="relative hover:text-white transition-colors"
-              >
-                Meals
-              </Link>
-              <Link
-                href="/admin"
-                className="relative hover:text-white transition-colors"
-              >
-                Admin
-              </Link>
-            </>
-          )}
+          {privateItems.map((item) => (
+            <Link
+              key={item.path}
+              href={item.path}
+              className="relative hover:text-white transition-colors"
+            >
+              {item.name}
+            </Link>
+          ))}
         </nav>
 
         {/* Right: User */}

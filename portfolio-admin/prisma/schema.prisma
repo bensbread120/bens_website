@@ -10,6 +10,8 @@ model User {
   id       String @id @default(cuid())
   email    String @unique
   password String
+  // "admin" = everything; "member" = meals only (household sharing)
+  role     String @default("admin")
 }
 
 model BlogPost {
@@ -230,4 +232,127 @@ model ShoppingListItem {
   previousLastPurchasedAt DateTime?
 
   @@index([mealWeekId])
+}
+
+// ---- Budget ----
+// Money is integer cents. Weekly amounts and targets are for the whole account, even when shared.
+
+// Singleton (id = 1)
+model BudgetSettings {
+  id             Int      @id @default(1)
+  // Take-home pay per week
+  weeklyPayCents Int      @default(0)
+  updatedAt      DateTime @default(now()) @updatedAt
+}
+
+// One savings bucket, usually its own Up saver or 2Up account
+model BudgetBucket {
+  id           String          @id @default(cuid())
+  name         String
+  // "spending", "bills", "goal" or "buffer"; see src/lib/budget/plan.ts
+  kind         String
+  // spending: weekly budget; buffer: refill rate while below target; goal without a date: contribution
+  weeklyCents  Int?
+  // goal and buffer
+  targetCents  Int?
+  targetDate   DateTime?       @db.Date
+  // Your share of a shared account's contributions; 100 = yours alone
+  sharePercent Int             @default(100)
+  // Balance comes from this Up account; null = entered by hand (other banks)
+  upAccountId  String?         @unique
+  upAccount    UpAccount?      @relation(fields: [upAccountId], references: [id], onDelete: SetNull)
+  notes        String?
+  // Archived buckets keep their history but drop out of the plan
+  active       Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @default(now()) @updatedAt
+  expenses     BudgetExpense[]
+  balances     BudgetBalance[] @relation("BalanceBucket")
+  coveredDips  BudgetBalance[] @relation("CoverBucket")
+  categories   UpCategory[]
+}
+
+// A bill a "bills" bucket saves for. Past due dates roll forward by the interval when planning.
+model BudgetExpense {
+  id             String       @id @default(cuid())
+  bucketId       String
+  bucket         BudgetBucket @relation(fields: [bucketId], references: [id], onDelete: Cascade)
+  name           String
+  amountCents    Int
+  intervalMonths Int          @default(12)
+  nextDue        DateTime     @db.Date
+  createdAt      DateTime     @default(now())
+
+  @@index([bucketId])
+}
+
+// A balance on a day: from the daily Up sync, or typed in for accounts at other banks
+model BudgetBalance {
+  id            String        @id @default(cuid())
+  bucketId      String
+  bucket        BudgetBucket  @relation("BalanceBucket", fields: [bucketId], references: [id], onDelete: Cascade)
+  date          DateTime      @db.Date
+  balanceCents  Int
+  // "up" or "manual"
+  source        String
+  note          String?
+  // For a withdrawal from a buffer: the bucket that should have paid for it
+  coverBucketId String?
+  coverBucket   BudgetBucket? @relation("CoverBucket", fields: [coverBucketId], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+
+  @@index([bucketId, date])
+}
+
+// Up accounts seen by the last sync (savers, spending, 2Up)
+model UpAccount {
+  // Up's account id
+  id           String        @id
+  name         String
+  // SAVER, TRANSACTIONAL or HOME_LOAN
+  accountType  String
+  // INDIVIDUAL, or JOINT for 2Up
+  ownership    String
+  balanceCents Int
+  syncedAt     DateTime
+  bucket       BudgetBucket?
+}
+
+// Up's spending categories (child categories carry a parent, e.g. "fuel" under "transport")
+model UpCategory {
+  // Up's category id, e.g. "groceries"
+  id       String        @id
+  name     String
+  parentId String?
+  // Spending in this category counts against this bucket's estimate
+  bucketId String?
+  bucket   BudgetBucket? @relation(fields: [bucketId], references: [id], onDelete: SetNull)
+
+  @@index([bucketId])
+}
+
+// Up transactions, trimmed to what spending reports need: no messages, notes, card or customer details
+model UpTransaction {
+  // Up's transaction id
+  id               String   @id
+  accountId        String
+  // Local date of createdAt, in the household timezone
+  date             DateTime @db.Date
+  description      String
+  // Negative = money out
+  amountCents      Int
+  // Child category; null when uncategorised
+  categoryId       String?
+  parentCategoryId String?
+  // Up only categorises purchases; transfers, salary and BPAY-style payments aren't
+  categorizable    Boolean
+  // Moves between your own Up accounts (savers, 2Up); never spending
+  isTransfer       Boolean
+  // HELD or SETTLED
+  status           String
+  createdAt        DateTime
+
+  @@index([date])
+  @@index([createdAt])
+  @@index([categoryId])
 }

@@ -1,12 +1,17 @@
 import { revalidatePath } from "next/cache"
-import { requireAdmin } from "@/lib/session"
+import type { Role } from "@/lib/roles"
+import { requireRole } from "@/lib/session"
 
 export type ActionResult = { ok: boolean; message: string } | null
 
-// Wraps an admin-only server action: auth check, error-to-message, revalidation
-export async function runAction(revalidate: string, action: () => Promise<string>): Promise<ActionResult> {
+// Wraps a server action: role check (admin unless the section is shared), error-to-message, revalidation
+export async function runAction(
+  revalidate: string,
+  action: () => Promise<string>,
+  role: Role = "admin"
+): Promise<ActionResult> {
   try {
-    await requireAdmin()
+    await requireRole(role)
     const message = await action()
     revalidatePath(revalidate, "layout")
     return { ok: true, message }

@@ -15,7 +15,8 @@ async function main() {
   await db.user.create({
     data: {
       email,
-      password
+      password,
+      role: "admin"
     }
   })
 

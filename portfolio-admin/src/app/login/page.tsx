@@ -15,6 +15,7 @@ export default function LoginPage() {
     await signIn("credentials", {
       email,
       password,
+      // Members can't open training, so requireAdminPage sends them on to meals
       callbackUrl: "/training"
     })
   }

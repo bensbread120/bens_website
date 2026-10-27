@@ -1,10 +1,10 @@
 import { Card } from "@/components/Card"
 import RecipeForm from "@/components/meals/RecipeForm"
 import { db } from "@/lib/db"
-import { requireAdminPage } from "@/lib/session"
+import { requireMemberPage } from "@/lib/session"
 
 export default async function NewRecipePage() {
-  await requireAdminPage()
+  await requireMemberPage()
   const items = await db.groceryItem.findMany({ select: { name: true, category: true }, orderBy: { name: "asc" } })
 
   return (

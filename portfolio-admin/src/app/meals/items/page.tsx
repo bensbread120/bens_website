@@ -5,7 +5,7 @@ import ActionForm from "@/components/ActionForm"
 import { Card } from "@/components/Card"
 import { db } from "@/lib/db"
 import { CATEGORIES } from "@/lib/meals/shopping"
-import { requireAdminPage } from "@/lib/session"
+import { requireMemberPage } from "@/lib/session"
 import { todayInZone } from "@/lib/training/dates"
 import { shortDate } from "@/lib/training/format"
 import { getAthleteTimezone } from "@/lib/training/profile"
@@ -15,7 +15,7 @@ const input = "w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
 type ItemWithUse = GroceryItem & { _count: { recipeLines: number } }
 
 export default async function ItemsPage() {
-  await requireAdminPage()
+  await requireMemberPage()
   const timezone = await getAthleteTimezone()
   const items = await db.groceryItem.findMany({
     orderBy: { name: "asc" },

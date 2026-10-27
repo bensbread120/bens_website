@@ -3,12 +3,12 @@ import { setRecipeActive } from "@/actions/meals"
 import ActionButton from "@/components/ActionButton"
 import { Card } from "@/components/Card"
 import { db } from "@/lib/db"
-import { requireAdminPage } from "@/lib/session"
+import { requireMemberPage } from "@/lib/session"
 import { toISODate } from "@/lib/training/dates"
 import { shortDate } from "@/lib/training/format"
 
 export default async function RecipesPage() {
-  await requireAdminPage()
+  await requireMemberPage()
   const recipes = await db.recipe.findMany({
     orderBy: { name: "asc" },
     include: {

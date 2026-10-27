@@ -2,14 +2,14 @@ import { notFound } from "next/navigation"
 import { Card } from "@/components/Card"
 import RecipeForm from "@/components/meals/RecipeForm"
 import { db } from "@/lib/db"
-import { requireAdminPage } from "@/lib/session"
+import { requireMemberPage } from "@/lib/session"
 
 type Props = {
   params: Promise<{ id: string }>
 }
 
 export default async function EditRecipePage({ params }: Props) {
-  await requireAdminPage()
+  await requireMemberPage()
   const { id } = await params
   const [recipe, items] = await Promise.all([
     db.recipe.findUnique({

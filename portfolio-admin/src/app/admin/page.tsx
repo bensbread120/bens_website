@@ -1,15 +1,8 @@
-import { redirect } from "next/navigation"
 import { createPost } from "@/actions/blog"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { requireAdminPage } from "@/lib/session"
 
 export default async function AdminPage() {
-
-  const session = await getServerSession(authOptions)
-
-  if (!session) {
-    redirect("/login")
-  }
+  const session = await requireAdminPage()
   return (
     <div className="p-10">
       <h1 className="text-2xl mb-6">Admin Dashboard</h1>

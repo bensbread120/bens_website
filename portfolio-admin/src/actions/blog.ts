@@ -3,15 +3,10 @@
 import { db } from "@/lib/db"
 import { put } from "@vercel/blob"
 import { redirect } from "next/navigation"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { requireAdmin } from "@/lib/session"
 
 export async function createPost(formData: FormData) {
-  const session = await getServerSession(authOptions)
-
-  if (!session) {
-    throw new Error("Unauthorized")
-  }
+  await requireAdmin()
 
   const title = formData.get("title") as string
   const content = formData.get("content") as string
@@ -41,11 +36,7 @@ export async function getPostById(id: string) {
 }
 
 export async function deletePost(formData: FormData) {
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    throw new Error("Unauthorized");
-  }
+  await requireAdmin();
 
   const id = formData.get("id") as string;
 

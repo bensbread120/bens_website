@@ -19,7 +19,8 @@ import { fromISODate, weekStartOf } from "@/lib/training/dates"
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const category = z.enum(CATEGORIES)
-const run = (action: () => Promise<string>) => runAction("/meals", action)
+// Meals are shared with household members
+const run = (action: () => Promise<string>) => runAction("/meals", action, "member")
 
 // ---- Week plan ----
 

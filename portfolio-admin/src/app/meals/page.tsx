@@ -7,7 +7,7 @@ import WeekPlanner, { type NightView } from "@/components/meals/WeekPlanner"
 import { db } from "@/lib/db"
 import { buildWeekList, getWeek, householdToday, weekDates } from "@/lib/meals/service"
 import { sortLines } from "@/lib/meals/shopping"
-import { requireAdminPage } from "@/lib/session"
+import { requireMemberPage } from "@/lib/session"
 import { addDays, toISODate, todayInZone, weekStartOf, type ISODate } from "@/lib/training/dates"
 import { longDate } from "@/lib/training/format"
 import { getAthleteTimezone } from "@/lib/training/profile"
@@ -17,7 +17,7 @@ type Props = {
 }
 
 export default async function MealWeekPage({ searchParams }: Props) {
-  await requireAdminPage()
+  await requireMemberPage()
   const timezone = await getAthleteTimezone()
   const today = await householdToday()
   const { week: weekParam } = await searchParams

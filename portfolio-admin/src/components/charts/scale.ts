@@ -1,3 +1,4 @@
+import { fmtMoney } from "@/lib/budget/money"
 import { fmtHours, fmtKm, fmtVert } from "@/lib/training/format"
 
 // Round axis ticks: steps of 1, 2, 2.5 or 5 × 10^n
@@ -29,11 +30,12 @@ export const CHART = {
   surface: "#ffffff",
 }
 
-export type Unit = "hours" | "km" | "vert" | "count"
+export type Unit = "hours" | "km" | "vert" | "count" | "dollars"
 
 export const FORMATTERS: Record<Unit, (value: number) => string> = {
   hours: fmtHours,
   km: fmtKm,
   vert: fmtVert,
   count: (v) => String(Math.round(v)),
+  dollars: (v) => fmtMoney(Math.round(v * 100)),
 }
