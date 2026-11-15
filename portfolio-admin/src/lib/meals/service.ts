@@ -6,6 +6,7 @@ import { addDays, fromISODate, toISODate, todayInZone, type ISODate } from "@/li
 import { getAthleteTimezone } from "@/lib/training/profile"
 import { arrangePicks, pickRecipes } from "./pick"
 import { buildShoppingList, itemKey, type ListLine, type RecipeForList } from "./shopping"
+import { weekDates } from "./week"
 
 export async function householdToday(): Promise<ISODate> {
   return todayInZone(await getAthleteTimezone())
@@ -44,16 +45,25 @@ export async function findOrCreateItem(name: string, category?: string) {
   })
 }
 
+export type WeekListLine = ListLine & { lastPurchasedAt: Date | null }
+
 // Combined list for the week's planned dinners plus weekly regulars
-export async function buildWeekList(weekId: string): Promise<ListLine[]> {
-  const nights = await db.mealNight.findMany({
-    where: { mealWeekId: weekId, kind: "recipe", recipeId: { not: null } },
-    include: {
-      recipe: {
-        include: { ingredients: { include: { groceryItem: true }, orderBy: { position: "asc" } } },
+export async function buildWeekList(weekStart: ISODate): Promise<WeekListLine[]> {
+  const [nights, regulars] = await Promise.all([
+    db.mealNight.findMany({
+      where: { mealWeek: { weekStart: fromISODate(weekStart) }, kind: "recipe", recipeId: { not: null } },
+      include: {
+        recipe: {
+          include: { ingredients: { include: { groceryItem: true }, orderBy: { position: "asc" } } },
+        },
       },
-    },
-  })
+    }),
+    db.groceryItem.findMany({ where: { regular: "weekly" } }),
+  ])
+  const lastPurchased = new Map<string, Date | null>(regulars.map((r) => [r.id, r.lastPurchasedAt]))
+  for (const night of nights) {
+    for (const line of night.recipe?.ingredients ?? []) lastPurchased.set(line.groceryItemId, line.groceryItem.lastPurchasedAt)
+  }
   const recipes: RecipeForList[] = nights.flatMap((night) =>
     night.recipe
       ? [
@@ -71,20 +81,21 @@ export async function buildWeekList(weekId: string): Promise<ListLine[]> {
         ]
       : []
   )
-  const regulars = await db.groceryItem.findMany({ where: { regular: "weekly" } })
   return buildShoppingList(
     recipes,
     regulars.map((r) => ({ itemId: r.id, name: r.name, category: r.category, quantity: r.regularQuantity }))
-  )
+  ).map((line) => ({ ...line, lastPurchasedAt: lastPurchased.get(line.itemId) ?? null }))
 }
 
 /**
  * Snapshots the list onto the week. Hand-added extras are kept, and ticks carry
- * over for items still on the list, so re-confirming after an edit loses nothing.
+ * over for items still on the list, as do "already have" marks, so re-confirming
+ * after an edit loses nothing. A first confirm starts the cupboard check; a
+ * re-confirm keeps whichever stage the list was in.
  */
 export async function confirmWeek(weekStart: ISODate) {
   const week = await ensureWeek(weekStart)
-  const lines = await buildWeekList(week.id)
+  const lines = await buildWeekList(weekStart)
   const existing = await db.shoppingListItem.findMany({ where: { mealWeekId: week.id, source: { not: "extra" } } })
   const ticks = new Map(existing.filter((i) => i.groceryItemId).map((i) => [i.groceryItemId!, i]))
 
@@ -102,6 +113,7 @@ export async function confirmWeek(weekStart: ISODate) {
         pantry: line.pantry,
         checkedAt: ticks.get(line.itemId)?.checkedAt ?? null,
         previousLastPurchasedAt: ticks.get(line.itemId)?.previousLastPurchasedAt ?? null,
+        alreadyHave: ticks.get(line.itemId)?.alreadyHave ?? false,
       })),
     }),
     db.mealWeek.update({ where: { id: week.id }, data: { confirmedAt: new Date() } }),
@@ -154,8 +166,4 @@ export async function pickForWeek(weekStart: ISODate, today: ISODate, count: num
     avoid: new Set(lastWeek.map((n) => n.recipeId!)),
     today,
   })
-}
-
-export function weekDates(weekStart: ISODate): ISODate[] {
-  return [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(weekStart, i))
 }

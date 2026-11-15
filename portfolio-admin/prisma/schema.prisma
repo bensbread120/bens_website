@@ -191,9 +191,11 @@ model RecipeIngredient {
 
 model MealWeek {
   id          String             @id @default(cuid())
-  // Monday of the week
+  // Sunday of the week: weeks run Sunday to Saturday because the shopping is done on Sunday
   weekStart   DateTime           @unique @db.Date
   confirmedAt DateTime?
+  // Null while the confirmed list is being checked against the cupboards; set by "Start shopping"
+  shoppingAt  DateTime?
   nights      MealNight[]
   listItems   ShoppingListItem[]
 }
@@ -228,6 +230,8 @@ model ShoppingListItem {
   usedIn                  String[]
   pantry                  Boolean      @default(false)
   checkedAt               DateTime?
+  // Already in the cupboard: not needed this week, and not recorded as a purchase
+  alreadyHave             Boolean      @default(false)
   // Restored to the item if the tick is undone
   previousLastPurchasedAt DateTime?
 

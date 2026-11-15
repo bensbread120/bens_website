@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { arrangePicks, pickRecipes } from "./pick"
 import { buildShoppingList, itemKey, type RecipeForList } from "./shopping"
 import { formatAmount, fraction, parseQuantity, toBase } from "./units"
+import { mealWeekStart, weekDates } from "./week"
 
 const item = (itemId: string, category = "Pantry", pantry = false) => ({ itemId, itemName: itemId, category, pantry })
 
@@ -202,5 +203,19 @@ describe("arrangePicks", () => {
   it("still fills every night when a repeat is unavoidable", () => {
     const week = arrangePicks([undefined, undefined, undefined], ["only", "only", "only"])
     expect(week).toEqual(["only", "only", "only"])
+  })
+})
+
+describe("meal weeks", () => {
+  it("start on the Sunday on or before the date", () => {
+    // 2026-11-15 is a Sunday
+    expect(mealWeekStart("2026-11-15")).toBe("2026-11-15")
+    expect(mealWeekStart("2026-11-16")).toBe("2026-11-15")
+    expect(mealWeekStart("2026-11-21")).toBe("2026-11-15")
+    expect(mealWeekStart("2026-11-22")).toBe("2026-11-22")
+  })
+
+  it("run Sunday to Saturday, across month ends", () => {
+    expect(weekDates("2026-11-29")).toEqual(["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"])
   })
 })

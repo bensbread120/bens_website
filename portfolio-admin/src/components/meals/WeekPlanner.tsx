@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { rerollNight, setNight } from "@/actions/meals"
-import { DAY_NAMES, type ISODate } from "@/lib/training/dates"
+import { MEAL_DAY_NAMES } from "@/lib/meals/week"
+import type { ISODate } from "@/lib/training/dates"
 
 export type NightView = {
   date: ISODate
@@ -15,7 +16,7 @@ export type NightView = {
 
 type Props = {
   nights: NightView[]
-  // Sunday before this week, for Monday's lunch
+  // Saturday before this week, for Sunday's lunch
   previousNight: NightView | null
   recipes: { id: string; name: string }[]
   today: ISODate
@@ -33,7 +34,7 @@ export default function WeekPlanner({ nights, previousNight, recipes, today, edi
           recipes={recipes}
           isToday={night.date === today}
           editable={editable}
-          dayName={DAY_NAMES[i]}
+          dayName={MEAL_DAY_NAMES[i]}
         />
       ))}
     </ol>

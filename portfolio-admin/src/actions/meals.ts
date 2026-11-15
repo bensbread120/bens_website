@@ -15,7 +15,8 @@ import {
   pickForWeek,
 } from "@/lib/meals/service"
 import { isUnit } from "@/lib/meals/units"
-import { fromISODate, weekStartOf } from "@/lib/training/dates"
+import { mealWeekStart } from "@/lib/meals/week"
+import { fromISODate } from "@/lib/training/dates"
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const category = z.enum(CATEGORIES)
@@ -28,7 +29,7 @@ const run = (action: () => Promise<string>) => runAction("/meals", action, "memb
 export async function setNight(date: string, value: string, note?: string): Promise<ActionResult> {
   return run(async () => {
     const day = isoDate.parse(date)
-    const week = await assertEditable(weekStartOf(day))
+    const week = await assertEditable(mealWeekStart(day))
     const where = { mealWeekId_date: { mealWeekId: week.id, date: fromISODate(day) } }
 
     if (value === "") {
@@ -47,7 +48,7 @@ export async function setNight(date: string, value: string, note?: string): Prom
 export async function rerollNight(date: string): Promise<ActionResult> {
   return run(async () => {
     const day = isoDate.parse(date)
-    const weekStart = weekStartOf(day)
+    const weekStart = mealWeekStart(day)
     const week = await assertEditable(weekStart)
     const nights = await db.mealNight.findMany({ where: { mealWeekId: week.id } })
     const [recipeId] = await pickForWeek(
@@ -93,11 +94,31 @@ export async function editWeek(weekStart: string): Promise<ActionResult> {
   return run(async () => {
     const week = await ensureWeek(isoDate.parse(weekStart))
     await db.mealWeek.update({ where: { id: week.id }, data: { confirmedAt: null } })
-    return "Editing. Confirm again to update the list; ticked items are kept."
+    return "Editing. Confirm again to update the list; ticks and \"already have\" marks are kept."
   })
 }
 
 // ---- Shopping list ----
+
+// Moves a confirmed list between checking the cupboards and shopping
+export async function setShopping(weekStart: string, shopping: boolean): Promise<ActionResult> {
+  return run(async () => {
+    const week = await ensureWeek(isoDate.parse(weekStart))
+    if (!week.confirmedAt) throw new Error("Confirm the week first")
+    await db.mealWeek.update({ where: { id: week.id }, data: { shoppingAt: shopping ? new Date() : null } })
+    return shopping ? "Happy shopping" : "Back to checking the cupboards"
+  })
+}
+
+// "We already have this": off the list to buy, without recording a purchase
+export async function setAlreadyHave(id: string, have: boolean): Promise<ActionResult> {
+  return run(async () => {
+    const item = await db.shoppingListItem.findUniqueOrThrow({ where: { id } })
+    if (have && item.checkedAt) throw new Error(`${item.name} is ticked as bought. Untick it first.`)
+    await db.shoppingListItem.update({ where: { id }, data: { alreadyHave: have } })
+    return have ? "Already have" : "Back on the list"
+  })
+}
 
 // Ticking records the purchase on the item; unticking restores the previous date
 export async function toggleListItem(id: string, checked: boolean): Promise<ActionResult> {
@@ -108,7 +129,7 @@ export async function toggleListItem(id: string, checked: boolean): Promise<Acti
       await db.$transaction([
         db.shoppingListItem.update({
           where: { id },
-          data: { checkedAt: now, previousLastPurchasedAt: item.groceryItem?.lastPurchasedAt ?? null },
+          data: { checkedAt: now, previousLastPurchasedAt: item.groceryItem?.lastPurchasedAt ?? null, alreadyHave: false },
         }),
         ...(item.groceryItemId
           ? [db.groceryItem.update({ where: { id: item.groceryItemId }, data: { lastPurchasedAt: now } })]
@@ -134,13 +155,13 @@ const extraSchema = z.object({
   quantity: z.string().trim().max(50),
 })
 
-export async function addExtraItem(_: ActionResult, formData: FormData): Promise<ActionResult> {
+// Called from the list with an optimistic row already showing, so it can be fired off repeatedly
+export async function addListItem(weekStart: string, name: string, quantity: string): Promise<ActionResult> {
   return run(async () => {
-    const parsed = extraSchema.safeParse(Object.fromEntries(formData))
+    const parsed = extraSchema.safeParse({ weekStart, name, quantity })
     if (!parsed.success) throw new Error(parsed.error.issues[0].message)
-    const { weekStart, name, quantity } = parsed.data
-    await addExtra(weekStart, name, quantity)
-    return `Added ${name}`
+    await addExtra(parsed.data.weekStart, parsed.data.name, parsed.data.quantity)
+    return `Added ${parsed.data.name}`
   })
 }
 
@@ -154,8 +175,7 @@ export async function addRegularToList(weekStart: string, itemId: string): Promi
 }
 
 async function addExtra(weekStart: string, name: string, quantity: string) {
-  const week = await ensureWeek(weekStart)
-  const item = await findOrCreateItem(name)
+  const [week, item] = await Promise.all([ensureWeek(weekStart), findOrCreateItem(name)])
   const already = await db.shoppingListItem.findFirst({ where: { mealWeekId: week.id, groceryItemId: item.id } })
   if (already) throw new Error(`${item.name} is already on the list`)
   await db.shoppingListItem.create({

@@ -2,13 +2,14 @@ import Link from "next/link"
 import { clearWeek, confirmWeek, editWeek, randomiseWeek } from "@/actions/meals"
 import ActionButton from "@/components/ActionButton"
 import { Card } from "@/components/Card"
-import ShoppingList, { type ListItemView } from "@/components/meals/ShoppingList"
+import ShoppingList, { type ListItemView, type ListMode } from "@/components/meals/ShoppingList"
 import WeekPlanner, { type NightView } from "@/components/meals/WeekPlanner"
 import { db } from "@/lib/db"
-import { buildWeekList, getWeek, householdToday, weekDates } from "@/lib/meals/service"
+import { buildWeekList, getWeek, householdToday } from "@/lib/meals/service"
 import { sortLines } from "@/lib/meals/shopping"
+import { mealWeekStart, weekDates } from "@/lib/meals/week"
 import { requireMemberPage } from "@/lib/session"
-import { addDays, toISODate, todayInZone, weekStartOf, type ISODate } from "@/lib/training/dates"
+import { addDays, toISODate, todayInZone, type ISODate } from "@/lib/training/dates"
 import { longDate } from "@/lib/training/format"
 import { getAthleteTimezone } from "@/lib/training/profile"
 
@@ -21,16 +22,19 @@ export default async function MealWeekPage({ searchParams }: Props) {
   const timezone = await getAthleteTimezone()
   const today = await householdToday()
   const { week: weekParam } = await searchParams
-  const weekStart = weekStartOf(weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekParam : today)
+  const weekStart = mealWeekStart(weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekParam : today)
 
-  const [week, previousWeek, recipes, regulars, allItems] = await Promise.all([
+  const [week, previousWeek, recipes, regulars, allItems, weekList] = await Promise.all([
     getWeek(weekStart),
     getWeek(addDays(weekStart, -7)),
     db.recipe.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.groceryItem.findMany({ where: { regular: "occasional" }, orderBy: { lastPurchasedAt: { sort: "asc", nulls: "first" } } }),
-    db.groceryItem.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+    db.groceryItem.findMany({ select: { name: true, category: true }, orderBy: { name: "asc" } }),
+    // Drafts preview the list; built alongside the rest rather than after
+    buildWeekList(weekStart),
   ])
   const confirmed = Boolean(week?.confirmedAt)
+  const mode: ListMode = !confirmed ? "preview" : week?.shoppingAt ? "shopping" : "checking"
   const localDate = (d: Date | null | undefined) => (d ? todayInZone(timezone, d) : null)
 
   const nightFor = (nights: NonNullable<typeof week>["nights"] | undefined, date: ISODate): NightView => {
@@ -58,25 +62,31 @@ export default async function MealWeekPage({ searchParams }: Props) {
     pantry: i.pantry,
     source: i.source,
     checked: Boolean(i.checkedAt),
+    alreadyHave: i.alreadyHave,
     lastPurchased: localDate(i.groceryItem?.lastPurchasedAt),
   }))
-  let previewViews: ListItemView[] = []
-  if (!confirmed && week) {
-    const lines = await buildWeekList(week.id)
-    const purchased = await db.groceryItem.findMany({
-      where: { id: { in: lines.map((l) => l.itemId) } },
-      select: { id: true, lastPurchasedAt: true },
-    })
-    const lastBought = new Map(purchased.map((p) => [p.id, localDate(p.lastPurchasedAt)]))
-    previewViews = lines
-      .filter((l) => !extras.some((e) => e.groceryItemId === l.itemId))
-      .map((l) => ({ ...l, id: `preview-${l.itemId}`, checked: false, lastPurchased: lastBought.get(l.itemId) ?? null }))
-  }
+  const previewViews: ListItemView[] = confirmed
+    ? []
+    : weekList
+        .filter((l) => !extras.some((e) => e.groceryItemId === l.itemId))
+        .map(({ itemId, lastPurchasedAt, ...l }) => ({
+          ...l,
+          id: `preview-${itemId}`,
+          checked: false,
+          alreadyHave: false,
+          lastPurchased: localDate(lastPurchasedAt),
+        }))
   const listItems = sortLines([...savedViews, ...previewViews])
   const onList = new Set(saved.map((i) => i.groceryItemId))
   const suggestions = regulars
     .filter((r) => !onList.has(r.id))
-    .map((r) => ({ id: r.id, name: r.name, lastPurchased: localDate(r.lastPurchasedAt) }))
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      category: r.category,
+      quantity: r.regularQuantity ?? "",
+      lastPurchased: localDate(r.lastPurchasedAt),
+    }))
 
   const planned = nights.filter((n) => n.kind).length
 
@@ -135,17 +145,19 @@ export default async function MealWeekPage({ searchParams }: Props) {
           </div>
         </Card>
 
-        <Card title={confirmed ? "Shopping list" : "Shopping list preview"}>
-          {!confirmed && (
-            <p className="mb-4 text-xs text-gray-500">Confirm the week to tick items off. Items you tick are recorded as bought.</p>
+        <Card title={{ preview: "Shopping list preview", checking: "Shopping list: what do we have?", shopping: "Shopping list" }[mode]}>
+          {mode === "preview" && (
+            <p className="mb-4 text-xs text-gray-500">
+              Confirm the week to make the list. You can then cross off anything you already have before you start shopping.
+            </p>
           )}
           <ShoppingList
             weekStart={weekStart}
             today={today}
             items={listItems}
-            checkable={confirmed}
+            mode={mode}
             suggestions={suggestions}
-            itemNames={allItems.map((i) => i.name)}
+            knownItems={allItems}
           />
         </Card>
       </div>
