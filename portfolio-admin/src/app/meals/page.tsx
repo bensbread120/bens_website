@@ -4,13 +4,13 @@ import ActionButton from "@/components/ActionButton"
 import { Card } from "@/components/Card"
 import ShoppingList, { type ListItemView, type ListMode } from "@/components/meals/ShoppingList"
 import WeekPlanner, { type NightView } from "@/components/meals/WeekPlanner"
+import WeekNav from "@/components/WeekNav"
 import { db } from "@/lib/db"
 import { buildWeekList, getWeek, householdToday } from "@/lib/meals/service"
 import { sortLines } from "@/lib/meals/shopping"
 import { mealWeekStart, weekDates } from "@/lib/meals/week"
 import { requireMemberPage } from "@/lib/session"
 import { addDays, toISODate, todayInZone, type ISODate } from "@/lib/training/dates"
-import { longDate } from "@/lib/training/format"
 import { getAthleteTimezone } from "@/lib/training/profile"
 
 type Props = {
@@ -92,15 +92,7 @@ export default async function MealWeekPage({ searchParams }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 text-white">
-        <Link href={`/meals?week=${addDays(weekStart, -7)}`} className="rounded-full bg-black/30 px-4 py-1.5 text-sm hover:bg-black/50">
-          ← Previous week
-        </Link>
-        <h1 className="text-2xl font-semibold">Week of {longDate(weekStart)}</h1>
-        <Link href={`/meals?week=${addDays(weekStart, 7)}`} className="rounded-full bg-black/30 px-4 py-1.5 text-sm hover:bg-black/50">
-          Next week →
-        </Link>
-      </div>
+      <WeekNav path="/meals" weekStart={weekStart} />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
         <Card

@@ -1,4 +1,4 @@
-// "admin" sees everything; "member" (household) only sees the shared sections, currently meals
+// "admin" sees everything; "member" (household) only sees the shared sections: meals and chores
 export const ROLES = ["admin", "member"] as const
 export type Role = (typeof ROLES)[number]
 

@@ -17,6 +17,15 @@ export function addDays(iso: ISODate, days: number): ISODate {
   return toISODate(new Date(fromISODate(iso).getTime() + days * DAY_MS))
 }
 
+// Calendar months, clamping to month end: 31 Jan + 1 month = 28/29 Feb
+export function addMonths(iso: ISODate, months: number): ISODate {
+  const date = fromISODate(iso)
+  const year = date.getUTCFullYear()
+  const month = date.getUTCMonth() + months
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  return toISODate(new Date(Date.UTC(year, month, Math.min(date.getUTCDate(), lastDay))))
+}
+
 export function daysBetween(from: ISODate, to: ISODate): number {
   return Math.round((fromISODate(to).getTime() - fromISODate(from).getTime()) / DAY_MS)
 }

@@ -2,6 +2,7 @@ import Link from "next/link"
 import { generateCoachNotes, regeneratePlan } from "@/actions/training"
 import ActionForm from "@/components/ActionForm"
 import { Card } from "@/components/Card"
+import WeekNav from "@/components/WeekNav"
 import { coachEnabled } from "@/lib/coach"
 import { db } from "@/lib/db"
 import { requireAdminPage } from "@/lib/session"
@@ -15,7 +16,6 @@ import {
   fmtHours,
   fmtKm,
   fmtVert,
-  longDate,
   shortDate,
 } from "@/lib/training/format"
 import { formStatus, isOnFeet } from "@/lib/training/load"
@@ -57,15 +57,7 @@ export default async function PlanPage({ searchParams }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 text-white">
-        <Link href={`/training/plan?week=${addDays(weekStart, -7)}`} className="rounded-full bg-black/30 px-4 py-1.5 text-sm hover:bg-black/50">
-          ← Previous week
-        </Link>
-        <h1 className="text-2xl font-semibold">Week of {longDate(weekStart)}</h1>
-        <Link href={`/training/plan?week=${addDays(weekStart, 7)}`} className="rounded-full bg-black/30 px-4 py-1.5 text-sm hover:bg-black/50">
-          Next week →
-        </Link>
-      </div>
+      <WeekNav path="/training/plan" weekStart={weekStart} />
 
       {weekStart === thisWeek && form && latest && formStatus(latest.tsb) === "overreaching" && (
         <div role="status" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-red-900 shadow-xl">

@@ -53,7 +53,10 @@ export const authOptions = {
     },
 
     async session({ session, token }: { session: Session; token: JWT }) {
-      if (session.user) session.user.role = token.role ?? null
+      if (session.user) {
+        session.user.role = token.role ?? null
+        session.user.id = token.sub ?? null
+      }
       return session
     }
   },

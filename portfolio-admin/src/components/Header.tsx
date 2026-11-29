@@ -17,6 +17,7 @@ export default async function Header() {
   const privateSections: { name: string; path: string; role: Role }[] = [
     { name: "Training", path: "/training", role: "admin" },
     { name: "Meals", path: "/meals", role: "member" },
+    { name: "Chores", path: "/chores", role: "member" },
     { name: "Budget", path: "/budget", role: "admin" },
     { name: "Admin", path: "/admin", role: "admin" },
   ];

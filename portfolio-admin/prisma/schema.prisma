@@ -7,11 +7,15 @@ datasource db {
 }
 
 model User {
-  id       String @id @default(cuid())
-  email    String @unique
-  password String
-  // "admin" = everything; "member" = meals only (household sharing)
-  role     String @default("admin")
+  id         String            @id @default(cuid())
+  email      String            @unique
+  password   String
+  // "admin" = everything; "member" = the household sections only (meals and chores)
+  role       String            @default("admin")
+  // What chores call this person; falls back to the start of their email
+  name       String?
+  chores     Chore[]
+  choresDone ChoreCompletion[]
 }
 
 model BlogPost {
@@ -359,4 +363,46 @@ model UpTransaction {
   @@index([date])
   @@index([createdAt])
   @@index([categoryId])
+}
+
+// ---- Chores ----
+// Due dates are worked out from the schedule (src/lib/chores/schedule.ts), never stored.
+
+model Chore {
+  id          String            @id @default(cuid())
+  title       String
+  notes       String?
+  // Who it's allocated to; null = both of you
+  assigneeId  String?
+  assignee    User?             @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  // "once", or repeats every `repeatEvery` "day", "week" or "month"
+  repeatUnit  String            @default("once")
+  repeatEvery Int               @default(1)
+  // "schedule" = fixed dates counted from startDate (bins); "done" = counted from when it was last done (descale the kettle)
+  repeatFrom  String            @default("schedule")
+  // First due date when repeating, the due date when one-off; null = a one-off for whenever
+  startDate   DateTime?         @db.Date
+  // Archived chores keep their history but stop coming up
+  active      Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @default(now()) @updatedAt
+  completions ChoreCompletion[]
+
+  @@index([assigneeId])
+}
+
+// A chore done (or skipped) for one of its due dates
+model ChoreCompletion {
+  id       String   @id @default(cuid())
+  choreId  String
+  chore    Chore    @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  // The due date it closes; for chores counted from when they're done, the day it was done
+  date     DateTime @db.Date
+  skipped  Boolean  @default(false)
+  doneById String?
+  doneBy   User?    @relation(fields: [doneById], references: [id], onDelete: SetNull)
+  doneAt   DateTime @default(now())
+
+  @@unique([choreId, date])
+  @@index([date])
 }

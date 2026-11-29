@@ -8,7 +8,7 @@ The only live application is `portfolio-admin/` — a single Next.js 16 (App Rou
 
 The root `README.md` is **out of date**: it describes an older Express/MariaDB `backend/` + `frontend/` split (Chakra UI, Axios, Multer) that no longer exists in this repo. Don't follow its setup steps.
 
-The site has a public half, a resume (`/`, content in `src/content/resume.ts`) and blog, and three private areas: ultra-running training under `/training` (dashboard, rule-based planner, races, activities, settings), meal planning under `/meals` (weekly dinners, recipes, shopping list) and budgeting under `/budget` (weekly pay split across savings buckets).
+The site has a public half, a resume (`/`, content in `src/content/resume.ts`) and blog, and four private areas: ultra-running training under `/training` (dashboard, rule-based planner, races, activities, settings), meal planning under `/meals` (weekly dinners, recipes, shopping list), chores under `/chores` (weekly calendar of household jobs, shared with your partner) and budgeting under `/budget` (weekly pay split across savings buckets).
 
 ## Commands
 
@@ -18,7 +18,7 @@ npm install            # postinstall runs `prisma generate`
 npm run dev            # http://localhost:3000
 npm run build
 npm run lint           # eslint (flat config, eslint-config-next)
-npm test               # vitest, unit tests for src/lib/training, src/lib/meals and src/lib/budget
+npm test               # vitest, unit tests for src/lib/training, src/lib/meals, src/lib/chores and src/lib/budget
 npx vitest run src/lib/training/planner.test.ts -t "tapers"   # single file / test
 
 npx prisma migrate dev --name <name>   # create/apply a migration after editing prisma/schema.prisma
@@ -40,16 +40,16 @@ npx prisma generate                    # regenerate client after schema changes
 
 Scripts (run with `npx tsx --env-file=.env <script>`):
 - `script/create-Admin.ts` — needs `ADMIN_EMAIL` and `ADMIN_PASSWORD` env vars
-- `script/create-Member.ts` — needs `MEMBER_EMAIL` and `MEMBER_PASSWORD`; creates a household member (meals only), or resets an existing member's password
+- `script/create-Member.ts` — needs `MEMBER_EMAIL` and `MEMBER_PASSWORD`; creates a household member (meals and chores only), or resets an existing member's password
 - `script/strava-webhook.ts list | create <callback-url> | delete <id>` — manage the Strava webhook subscription
 
 ## Architecture
 
 **Data layer.** Prisma 7 with the driver-adapter setup: `prisma/schema.prisma` has no `url` in the datasource; the URL comes from `prisma.config.ts` (for CLI/migrations) and `src/lib/db.ts` constructs `PrismaClient` with `@prisma/adapter-pg`. Always import the singleton `db` from `@/lib/db`. `StravaAuth` and `AthleteProfile` are singletons with `id = 1`. `Activity.stravaId` is `BigInt`, so don't pass raw rows to client components.
 
-**Reads and mutations.** There are no REST endpoints for content. Server components query `db` directly or call server actions in `src/actions/*.ts`. Admin actions are wrapped in `runAction()` (`src/lib/action.ts`: auth check, error to message, revalidation) and return `ActionResult`. In the UI, forms use `ActionForm` (`useActionState` + toast) and one-off calls with arguments use `ActionButton`. Pure modules under `src/lib/*/` use relative imports, since vitest doesn't resolve the `@/` alias.
+**Reads and mutations.** There are no REST endpoints for content. Server components query `db` directly or call server actions in `src/actions/*.ts`. Admin actions are wrapped in `runAction()` (`src/lib/action.ts`: auth check, error to message, revalidation; the action is passed the session, whose `user.id` is the `User` row id) and return `ActionResult`. In the UI, forms use `ActionForm` (`useActionState` + toast) and one-off calls with arguments use `ActionButton`. Pure modules under `src/lib/*/` use relative imports, since vitest doesn't resolve the `@/` alias.
 
-**Auth.** NextAuth v4, Credentials provider only, JWT sessions, bcrypt-hashed passwords against the `User` table. `User.role` is `"admin"` (everything) or `"member"` (household: meals only); see `src/lib/roles.ts`. The `jwt` callback re-reads the role from the DB on every check, so a role change applies immediately. No middleware: in every private page (not just the layout, since layouts can be skipped on client navigation) call `requireAdminPage()`, or `requireMemberPage()` for shared sections, and check the role in every mutating server action (`src/lib/session.ts`). `runAction()` requires admin unless passed `"member"`, which only `src/actions/meals.ts` does. Training, budget, blog and `/admin` are admin-only.
+**Auth.** NextAuth v4, Credentials provider only, JWT sessions, bcrypt-hashed passwords against the `User` table. `User.role` is `"admin"` (everything) or `"member"` (household: meals and chores); see `src/lib/roles.ts`. The `jwt` callback re-reads the role from the DB on every check, so a role change applies immediately. No middleware: in every private page (not just the layout, since layouts can be skipped on client navigation) call `requireAdminPage()`, or `requireMemberPage()` for shared sections, and check the role in every mutating server action (`src/lib/session.ts`). `runAction()` requires admin unless passed `"member"`, which only `src/actions/meals.ts` and `src/actions/chores.ts` do. Training, budget, blog and `/admin` are admin-only.
 
 **Training pipeline** (`src/lib/training/`). Pure modules with unit tests: `dates.ts` (athlete-local `YYYY-MM-DD` strings), `load.ts` (Banister TRIMP load, CTL/ATL/TSB), `weekly.ts` (weekly aggregates; "volume" means time on feet: runs + hikes), and `planner.ts` (periodisation backwards from the next A race, taper and recovery rules, down weeks, fatigue guards, day layout). `service.ts` is the DB glue: `loadTrainingContext()` loads activities bucketed by local date, `generatePlan()` persists a `PlanWeek` + `PlannedWorkout`s. Keep the planner pure and deterministic; put DB access in `service.ts`.
 - Weeks run Monday to Sunday in the athlete's timezone (`AthleteProfile.timezone`, else inferred from the latest activity). Bucket activities with `startDateLocal`, never `startDate`.
@@ -64,6 +64,11 @@ Scripts (run with `npx tsx --env-file=.env <script>`):
 - Ticking an item sets `GroceryItem.lastPurchasedAt` and stores the previous value on the list item, so unticking can undo it.
 - `ShoppingList` applies adds, removes and toggles optimistically (`useOptimistic`) and saves each one in the background, so several items can be added without waiting on the page to refresh.
 - Recipes are archived (`active = false`), never deleted, so past weeks keep their dinners.
+
+**Chores** (`src/lib/chores/`). Shared with household members. Chore weeks are the meal weeks (Sunday to Saturday, `mealWeekStart()` / `weekDates()`), and the week pages share `WeekNav`. A chore is allocated to one `User` (`assigneeId`) or to both of you (null); names come from `User.name`, else the start of the email, and are set on the All chores page. Pure module with tests: `schedule.ts`. Like budget bills, due dates are computed from the schedule and never stored; only `ChoreCompletion`s are (done or skipped, with who and when).
+- A chore is a one-off (`repeatUnit = "once"`, `startDate` is the due date, or null for "whenever", listed under Anytime) or repeats every `repeatEvery` days, weeks or months. `repeatFrom = "schedule"` keeps fixed dates from `startDate` (bins); `"done"` counts each one from the last completion (descale the kettle).
+- On a fixed schedule only the latest past date is overdue; once the next one comes round, an undone one is "missed". Dates before the chore was created are never missed. Completions record the due date they close, so doing Tuesday's chore on Thursday ticks off Tuesday. Chores counted from when they're done record the day they were done, and later dates show as "expected".
+- Chores are archived, not deleted, once they have history; delete only works for chores never done.
 
 **Budget** (`src/lib/budget/`). One bucket per Up saver/2Up account (or an account at another bank, entered by hand). Money is integer cents everywhere. Weekly amounts and targets are for the whole account; `sharePercent` is your part of a shared one, and your transfer is rounded up to whole dollars. Pure module with tests: `plan.ts` (kinds: `spending` = fixed weekly, `bills` = irregular bills saved for at yearly cost / 52 with a catch-up when behind, `goal` = target by a date or at a set rate, `buffer` = Mojo, topped up while below target; plus `findDips` for buffer withdrawals). `money.ts` parses and formats. `service.ts` is the DB glue and the Up sync. Bill due dates roll forward by their interval during planning, so they're never updated in the DB.
 - Balances are `BudgetBalance` rows. The Up sync (daily cron `/api/budget-sync`, or "Sync now") keeps one `"up"` row per bucket per day, updated in place; manual entries can carry a note and the bucket that should have covered a withdrawal.

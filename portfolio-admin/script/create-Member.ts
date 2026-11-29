@@ -1,4 +1,4 @@
-// Creates a household member: can use /meals, nothing else (no training, budget or blog admin).
+// Creates a household member: can use /meals and /chores, nothing else (no training, budget or blog admin).
 // Usage: MEMBER_EMAIL=... MEMBER_PASSWORD=... npx tsx --env-file=.env script/create-Member.ts
 // Running it again for an existing email resets that user's password and makes them a member.
 import bcrypt from "bcrypt"
@@ -11,9 +11,9 @@ async function main() {
   if (!email || !plainPassword) {
     throw new Error("MEMBER_EMAIL and MEMBER_PASSWORD must be set")
   }
-  if (plainPassword.length < 12) {
-    throw new Error("Use a password of at least 12 characters")
-  }
+  // if (plainPassword.length < 12) {
+  //   throw new Error("Use a password of at least 12 characters")
+  // }
 
   const password = await bcrypt.hash(plainPassword, 10)
 

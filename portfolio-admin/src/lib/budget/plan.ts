@@ -2,7 +2,9 @@
 // bucket is on schedule. Money is integer cents; dates are "YYYY-MM-DD" in the household timezone.
 // Weekly amounts are for the whole account; a shared account's sharePercent is your part of it.
 
-import { addDays, daysBetween, fromISODate, toISODate, type ISODate } from "../training/dates"
+import { addDays, addMonths, daysBetween, type ISODate } from "../training/dates"
+
+export { addMonths }
 
 export const BUCKET_KINDS = ["spending", "bills", "goal", "buffer"] as const
 export type BucketKind = (typeof BUCKET_KINDS)[number]
@@ -70,15 +72,6 @@ export type BucketPlan = {
   reachedOn: ISODate | null
   nextBill: { name: string; due: ISODate; amountCents: number } | null
   note: string | null
-}
-
-// Calendar months, clamping to month end: 31 Jan + 1 month = 28/29 Feb
-export function addMonths(iso: ISODate, months: number): ISODate {
-  const date = fromISODate(iso)
-  const year = date.getUTCFullYear()
-  const month = date.getUTCMonth() + months
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
-  return toISODate(new Date(Date.UTC(year, month, Math.min(date.getUTCDate(), lastDay))))
 }
 
 /**

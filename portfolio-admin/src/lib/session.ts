@@ -13,7 +13,7 @@ export async function requireAdminPage() {
   return requirePage("admin")
 }
 
-// For pages shared with the household (meals)
+// For pages shared with the household (meals, chores)
 export async function requireMemberPage() {
   return requirePage("member")
 }
